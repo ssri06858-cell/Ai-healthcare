@@ -76,17 +76,12 @@ export default function App() {
   }, []);
 
   const addToCart = (doctor: any) => {
-    if (!user) {
-      setCurrentPage('auth');
-      toast.info('Please sign in to book an appointment');
-      return;
-    }
     const newItem: CartItem = {
       id: Math.random().toString(36).substr(2, 9),
       doctorId: doctor.id || 'doc-' + Math.random().toString(36).substr(2, 5),
       doctorName: doctor.name || 'Dr. Specialist',
       specialty: doctor.specialty || doctorSearchTerm || 'General Physician',
-      fee: 500 + Math.floor(Math.random() * 1500), // Random fee for demo
+      fee: doctor.fee || (500 + Math.floor(Math.random() * 1500)),
       date: new Date(Date.now() + 86400000).toLocaleDateString(), // Tomorrow
       time: '10:00 AM'
     };
@@ -297,24 +292,24 @@ export default function App() {
           <NavItem icon={Activity} label="Symptoms" page="checker" />
           <NavItem icon={Search} label="Doctors" page="doctors" />
           <NavItem icon={Heart} label="Tips" page="tips" />
+          <button 
+            onClick={() => setCurrentPage('cart')}
+            className={cn(
+              "relative flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-300",
+              currentPage === 'cart' ? "bg-brand-gold/20 text-brand-gold" : "text-white/60 hover:text-white hover:bg-white/5"
+            )}
+          >
+            <ShoppingBag size={20} />
+            <span className="font-medium">Cart</span>
+            {cart.length > 0 && (
+              <span className="absolute -top-1 -right-1 w-5 h-5 bg-brand-gold text-black text-[10px] font-bold rounded-full flex items-center justify-center">
+                {cart.length}
+              </span>
+            )}
+          </button>
           {user ? (
             <>
               <NavItem icon={LayoutDashboard} label="Dashboard" page="dashboard" />
-              <button 
-                onClick={() => setCurrentPage('cart')}
-                className={cn(
-                  "relative flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-300",
-                  currentPage === 'cart' ? "bg-brand-gold/20 text-brand-gold" : "text-white/60 hover:text-white hover:bg-white/5"
-                )}
-              >
-                <ShoppingBag size={20} />
-                <span className="font-medium">Cart</span>
-                {cart.length > 0 && (
-                  <span className="absolute -top-1 -right-1 w-5 h-5 bg-brand-gold text-black text-[10px] font-bold rounded-full flex items-center justify-center">
-                    {cart.length}
-                  </span>
-                )}
-              </button>
               <button 
                 onClick={handleLogout}
                 className="flex items-center gap-3 px-4 py-3 rounded-xl text-white/40 hover:text-red-500 hover:bg-red-500/5 transition-all"
@@ -357,11 +352,9 @@ export default function App() {
               <NavItem icon={Activity} label="Symptom Checker" page="checker" />
               <NavItem icon={Search} label="Find Doctors" page="doctors" />
               <NavItem icon={Heart} label="Health Tips" page="tips" />
+              <NavItem icon={ShoppingBag} label={`Cart (${cart.length})`} page="cart" />
               {user && (
-                <>
-                  <NavItem icon={LayoutDashboard} label="Dashboard" page="dashboard" />
-                  <NavItem icon={ShoppingBag} label={`Cart (${cart.length})`} page="cart" />
-                </>
+                <NavItem icon={LayoutDashboard} label="Dashboard" page="dashboard" />
               )}
               <button 
                 onClick={() => { setCurrentPage('emergency'); setIsMenuOpen(false); }}
@@ -532,12 +525,22 @@ export default function App() {
                               <p className="text-white/40 text-xs font-bold uppercase tracking-widest mb-1">Specialist</p>
                               <p className="font-bold text-lg">{msg.analysis.recommended_specialist}</p>
                             </div>
-                            <button 
-                              onClick={() => { setCurrentPage('doctors'); setDoctorSearchTerm(msg.analysis!.recommended_specialist); handleDoctorSearch(msg.analysis!.recommended_specialist); }}
-                              className="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center hover:bg-brand-gold hover:text-black transition-all"
-                            >
-                              <Search size={18} />
-                            </button>
+                            <div className="flex gap-2">
+                              <button 
+                                onClick={() => addToCart({ name: `Dr. ${msg.analysis!.recommended_specialist} Specialist`, specialty: msg.analysis!.recommended_specialist })}
+                                className="w-10 h-10 bg-brand-gold text-black rounded-full flex items-center justify-center hover:scale-110 transition-all shadow-[0_0_15px_rgba(212,175,55,0.3)]"
+                                title="Book Appointment"
+                              >
+                                <ShoppingBag size={18} />
+                              </button>
+                              <button 
+                                onClick={() => { setCurrentPage('doctors'); setDoctorSearchTerm(msg.analysis!.recommended_specialist); handleDoctorSearch(msg.analysis!.recommended_specialist); }}
+                                className="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center hover:bg-brand-gold hover:text-black transition-all"
+                                title="Search Nearby"
+                              >
+                                <Search size={18} />
+                              </button>
+                            </div>
                           </div>
                           <div className="glass-card p-6 rounded-3xl">
                             <p className="text-white/40 text-xs font-bold uppercase tracking-widest mb-2">Urgency</p>
@@ -805,7 +808,13 @@ export default function App() {
           )}
 
           {currentPage === 'cart' && (
-            <Cart items={cart} onRemove={removeFromCart} onCheckout={handleCheckout} />
+            <Cart 
+              items={cart} 
+              user={user}
+              onRemove={removeFromCart} 
+              onCheckout={handleCheckout} 
+              onSignIn={() => setCurrentPage('auth')}
+            />
           )}
 
           {currentPage === 'dashboard' && user && (
