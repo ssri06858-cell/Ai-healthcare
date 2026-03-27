@@ -247,7 +247,7 @@ export default function App() {
     setIsLoading(true);
 
     try {
-      const response = await fetch('https://srikantha.app.n8n.cloud/webhook/8e2085b6-b7cc-45a1-88e9-51fce9ef65fb/chat', {
+      const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -314,7 +314,7 @@ export default function App() {
     setIsLoading(true);
 
     try {
-      const response = await fetch('https://srikantha.app.n8n.cloud/webhook/8e2085b6-b7cc-45a1-88e9-51fce9ef65fb/chat', {
+      const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
