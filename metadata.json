@@ -1,0 +1,5 @@
+{
+  "name": "AI Health Navigator",
+  "description": "A safe, reliable healthcare assistant for India that analyzes symptoms and helps find nearby doctors.",
+  "requestFramePermissions": ["geolocation"]
+}
