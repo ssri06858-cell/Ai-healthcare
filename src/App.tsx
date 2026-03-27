@@ -60,6 +60,22 @@ export default function App() {
   const [displayedTips, setDisplayedTips] = useState<any[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [user, setUser] = useState<any>(null);
+  const [doctorMessages, setDoctorMessages] = useState<Message[]>([
+    {
+      id: '1',
+      role: 'assistant',
+      content: 'Hello! I can help you find the best specialists nearby. What kind of doctor are you looking for?',
+      timestamp: Date.now(),
+    },
+  ]);
+  const [doctorInput, setDoctorInput] = useState('');
+  const [sessionId] = useState(() => {
+    const stored = localStorage.getItem('health_navigator_session_id');
+    if (stored) return stored;
+    const newId = 'session-' + Math.random().toString(36).substr(2, 9);
+    localStorage.setItem('health_navigator_session_id', newId);
+    return newId;
+  });
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
@@ -231,19 +247,110 @@ export default function App() {
     setIsLoading(true);
 
     try {
-      const analysis = await analyzeSymptoms(input);
+      const response = await fetch('https://srikantha.app.n8n.cloud/webhook/8e2085b6-b7cc-45a1-88e9-51fce9ef65fb/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chatInput: input,
+          sessionId: sessionId
+        })
+      });
+      
+      if (!response.ok) throw new Error('Failed to get response from AI agent');
+      
+      const data = await response.json();
+      
+      // Handle n8n response formats (usually array or object with output/text)
+      let content = '';
+      if (Array.isArray(data)) {
+        content = data[0]?.output || data[0]?.text || JSON.stringify(data[0]);
+      } else {
+        content = data.output || data.text || JSON.stringify(data);
+      }
+
+      // Check if the response contains structured analysis (if n8n is configured to return it)
+      let analysis: SymptomAnalysisResponse | undefined = undefined;
+      try {
+        // If the content itself is a JSON string of the analysis
+        if (content.trim().startsWith('{')) {
+          const parsed = JSON.parse(content);
+          if (parsed.symptom_summary) {
+            analysis = parsed;
+            content = parsed.symptom_summary;
+          }
+        }
+      } catch (e) {
+        // Not JSON analysis, just use as text
+      }
+
       setMessages(prev => [...prev, {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
-        content: analysis.symptom_summary,
+        content: content,
         analysis,
         timestamp: Date.now(),
       }]);
     } catch (error) {
+      console.error('Chat Agent Error:', error);
       setMessages(prev => [...prev, {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
-        content: "I'm sorry, I couldn't process that. Please try again.",
+        content: "I'm sorry, I'm having trouble connecting to my medical database. Please try again in a moment.",
+        timestamp: Date.now(),
+      }]);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleSendDoctorChat = async (e?: React.FormEvent, manualInput?: string) => {
+    e?.preventDefault();
+    const currentInput = manualInput || doctorInput;
+    if (!currentInput.trim() || isLoading) return;
+
+    const userMsg: Message = { id: Date.now().toString(), role: 'user', content: currentInput, timestamp: Date.now() };
+    setDoctorMessages(prev => [...prev, userMsg]);
+    setDoctorInput('');
+    setIsLoading(true);
+
+    try {
+      const response = await fetch('https://srikantha.app.n8n.cloud/webhook/8e2085b6-b7cc-45a1-88e9-51fce9ef65fb/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chatInput: userMsg.content,
+          sessionId: sessionId + '-doctors'
+        })
+      });
+      
+      if (!response.ok) throw new Error('Failed to get response from AI agent');
+      
+      const data = await response.json();
+      
+      let content = '';
+      if (Array.isArray(data)) {
+        content = data[0]?.output || data[0]?.text || JSON.stringify(data[0]);
+      } else {
+        content = data.output || data.text || JSON.stringify(data);
+      }
+
+      setDoctorMessages(prev => [...prev, {
+        id: (Date.now() + 1).toString(),
+        role: 'assistant',
+        content: content,
+        timestamp: Date.now(),
+      }]);
+      
+      // Also trigger the map search if a specialization is detected (simple heuristic)
+      if (userMsg.content.length < 50) {
+        handleDoctorSearch(userMsg.content);
+      }
+    } catch (error) {
+      console.error('Doctor Chat Agent Error:', error);
+      setDoctorMessages(prev => [...prev, {
+        id: (Date.now() + 1).toString(),
+        role: 'assistant',
+        content: "I'm sorry, I'm having trouble finding doctors right now. Please try again.",
         timestamp: Date.now(),
       }]);
     } finally {
@@ -607,29 +714,58 @@ export default function App() {
                   <h2 className="text-4xl font-bold serif mb-2">Find Specialists</h2>
                   <p className="text-white/50">Top-rated doctors in your vicinity, verified and reviewed.</p>
                 </div>
-                <div className="relative w-full md:w-96">
-                  <input 
-                    value={doctorSearchTerm}
-                    onChange={(e) => setDoctorSearchTerm(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handleDoctorSearch(doctorSearchTerm)}
-                    placeholder="Search e.g. Cardiologist..."
-                    className="w-full bg-white/5 border border-white/10 rounded-full py-4 px-12 focus:outline-none focus:border-brand-gold"
-                  />
-                  {doctorSearchTerm && (
-                    <button 
-                      onClick={() => { setDoctorSearchTerm(''); setNearbyDoctors(null); }}
-                      className="absolute right-14 top-1/2 -translate-y-1/2 text-white/20 hover:text-white transition-colors"
-                    >
-                      <X size={16} />
-                    </button>
-                  )}
-                  <button 
-                    onClick={() => handleDoctorSearch(doctorSearchTerm)}
-                    className="absolute right-2 top-2 bottom-2 w-10 bg-brand-gold text-black rounded-full flex items-center justify-center"
-                  >
-                    <Search size={18} />
-                  </button>
+              </div>
+
+              {/* Doctor Chat Agent */}
+              <div className="glass-card p-6 rounded-[2.5rem] border border-white/10 bg-brand-gold/5">
+                <div className="flex items-center gap-3 mb-6">
+                  <div className="w-10 h-10 bg-brand-gold rounded-2xl flex items-center justify-center text-black">
+                    <Bot size={22} />
+                  </div>
+                  <div>
+                    <h4 className="font-bold serif">Doctor Locator AI</h4>
+                    <p className="text-[10px] text-brand-gold uppercase tracking-widest font-bold">Powered by n8n</p>
+                  </div>
                 </div>
+
+                <div className="max-h-60 overflow-y-auto space-y-4 mb-6 pr-2 custom-scrollbar">
+                  {doctorMessages.map((msg) => (
+                    <div key={msg.id} className={cn("flex flex-col", msg.role === 'user' ? "items-end" : "items-start")}>
+                      <div className={cn(
+                        "max-w-[85%] p-4 rounded-2xl text-sm",
+                        msg.role === 'user' ? "bg-brand-gold text-black rounded-tr-none" : "bg-white/5 border border-white/10 rounded-tl-none"
+                      )}>
+                        <Markdown>{msg.content}</Markdown>
+                      </div>
+                    </div>
+                  ))}
+                  {isLoading && (
+                    <div className="flex items-center gap-2 text-white/30 text-xs italic">
+                      <Loader2 className="animate-spin" size={12} />
+                      Searching for specialists...
+                    </div>
+                  )}
+                  <div ref={messagesEndRef} />
+                </div>
+
+                <form onSubmit={handleSendDoctorChat} className="relative">
+                  <input 
+                    value={doctorInput}
+                    onChange={(e) => setDoctorInput(e.target.value)}
+                    placeholder="Ask e.g. 'Find me a good cardiologist in Delhi'..."
+                    className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 px-6 pr-14 focus:outline-none focus:border-brand-gold text-sm"
+                  />
+                  <button 
+                    type="submit"
+                    disabled={!doctorInput.trim() || isLoading}
+                    className={cn(
+                      "absolute right-2 top-2 bottom-2 w-10 rounded-xl flex items-center justify-center transition-all",
+                      doctorInput.trim() && !isLoading ? "bg-brand-gold text-black" : "bg-white/5 text-white/20"
+                    )}
+                  >
+                    <Send size={18} />
+                  </button>
+                </form>
               </div>
 
               {/* Specialization Categories */}
@@ -642,6 +778,8 @@ export default function App() {
                       onClick={() => {
                         setDoctorSearchTerm(spec.name);
                         handleDoctorSearch(spec.name);
+                        // Also add to chat for context
+                        handleSendDoctorChat(undefined, `Find me a ${spec.name}`);
                       }}
                       className={cn(
                         "p-4 glass rounded-2xl flex flex-col items-center gap-3 transition-all hover:border-brand-gold/50 group",
